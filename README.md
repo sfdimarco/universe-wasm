@@ -60,7 +60,7 @@ RUSTFLAGS=-C target-feature=+simd128
 The Rust compiler vectorizes float operations automatically when this flag is set. Instead of computing one force component per clock cycle, the CPU handles four. This flag is **not enabled by default** in standard WASM builds. One line. Potentially 4x.
 
 ### Layer 2: Barnes-Hut O(n log n)
-Naïve N-body is O(n²) — 8,000 particles means 64 million pairwise checks per frame. Barnes-Hut builds an octree and treats distant clusters as single bodies. At n=8,000 this is already ~10x faster than brute force. The octree is **arena-allocated** — pre-reserved memory, no per-frame malloc/free.
+Naïve N-body is O(n²) — 8,000 particles means 64 million pairwise checks per frame. Barnes-Hut builds an octree and treats distant clusters as single bodies. At n=8,000 it measured 7.1x faster than brute force (native build of this source, Dec 17, 2026). The octree is **arena-allocated** — pre-reserved memory, no per-frame malloc/free.
 
 ### Layer 3: QFC Force Caching
 Quantized Force Caching (QFC) quantizes force vectors into spherical buckets:
@@ -103,8 +103,8 @@ Open `index.html` in a browser after building. It includes:
 
 ```
 [Exact]     → Baseline. Accurate. Fastest at N=8,000 in the JavaScript version.
-[QFC]       → Quantized spherical coords. 5.0x slower than exact at N=8,000 (JavaScript); not yet timed in this Rust build.
-[Quantized + Cache] → QFC + force cache. About 45% hit rate at N=8,000 (JavaScript).
+[QFC]       → Quantized spherical coords. 5.0x slower than exact at N=8,000 (JavaScript); 3.4x slower in this Rust source built to WASM (Dec 17, 2026).
+[Quantized + Cache] → QFC + force cache. About 45% hit rate at N=8,000 (JavaScript); 42.6% hit rate and 7.2x slower than exact in the Rust/WASM build (Dec 17, 2026, run in Node on a lab build with only the clock swapped).
 ```
 
 Keyboard: `0` `1` `2` to switch modes. `A` to auto-run all. `R` to reset comparison.
@@ -158,7 +158,7 @@ const ke        = universe.compute_ke();       // kinetic energy
 const nodes     = universe.tree_node_count();
 const frames    = universe.frame_count();
 
-// Morton Z-order encoding (exposed for spatial indexing)
+// Morton Z-order encoding: 30-bit key, 10 bits per axis. Encoder only; the simulation doesn't call it.
 const key = morton_key_3d(x, y, z);
 ```
 
