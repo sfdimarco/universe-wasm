@@ -1,6 +1,6 @@
 # universe-wasm ⚡
 
-**A 38KB WASM binary running 8,000-particle gravitational physics at 60fps in your browser.**
+**A small WASM binary running 8,000-particle gravitational physics at 60fps in your browser.**
 
 Built on a pattern most web developers have never heard of. The build scripts are 4 lines. What they unlock is not.
 
@@ -39,9 +39,9 @@ This repo sidesteps that ceiling entirely:
 | Single-threaded JS math | WASM + SIMD128: 4 f32 ops per cycle |
 | Copying data between Rust and JS | Zero-copy bridge: JS reads a raw pointer |
 | O(n²) naive physics | Barnes-Hut octree: O(n log n) |
-| Redundant force calculations | QFC cache: 80-90% of forces are skipped |
+| Redundant force calculations | QFC cache: about 45% hit rate, measured at N=8,000 in the JavaScript version |
 
-> **Naming note:** earlier versions called this technique *QJL*. It was renamed **Quantized Force Caching (QFC)** to avoid confusion with Quantized Johnson–Lindenstrauss, an unrelated method in machine-learning research.
+> **Naming note:** earlier versions called this QJL (quantitative joint leverage); the code calls it **Quantized Force Caching (QFC)**.
 
 | Slow WASM from default builds | LTO + codegen-units=1: whole-program optimization |
 
@@ -70,7 +70,7 @@ Quantized Force Caching (QFC) quantizes force vectors into spherical buckets:
 
 Cache key: `(node_id << 30) | (q_rad << 20) | (q_theta << 10) | (q_phi)`
 
-When two particles have similar relative positions to a tree node, they get the **same cached force vector**. In practice: 80–90% cache hit rates. That means 80–90% of force evaluations are a HashMap lookup instead of trigonometry.
+When two particles have similar relative positions to a tree node, they get the **same cached force vector**. Measured at N=8,000 in the JavaScript version, about 45% of force evaluations hit the cache ([research-/stcp-qjl-paper.md](https://github.com/sfdimarco/research-/blob/master/stcp-qjl-paper.md)).
 
 ### Layer 4: Zero-Copy JS Bridge
 ```javascript
@@ -87,7 +87,7 @@ lto = true         # Link-time optimization across all crates
 codegen-units = 1  # Single compilation unit — lets LLVM see everything
 panic = "abort"    # No unwinding machinery, smaller binary
 ```
-Link-time optimization lets LLVM inline across crate boundaries and eliminate dead code globally. `codegen-units=1` trades compile time for maximum runtime performance. Result: a **38KB WASM binary** that runs a full 3D physics simulation.
+Link-time optimization lets LLVM inline across crate boundaries and eliminate dead code globally. `codegen-units=1` trades compile time for maximum runtime performance. Result: a **small WASM binary** that runs a full 3D physics simulation.
 
 ---
 
@@ -102,9 +102,9 @@ Open `index.html` in a browser after building. It includes:
 - **Auto-run** — cycles through all three modes automatically, prints speedup
 
 ```
-[Exact]     → Baseline. Accurate. Slowest.
-[QFC]       → Quantized spherical coords. ~2-3x faster.
-[Quantized + Cache] → QFC + force cache. 80-90% hit rate. Fastest.
+[Exact]     → Baseline. Accurate. Fastest at N=8,000 in the JavaScript version.
+[QFC]       → Quantized spherical coords. 5.0x slower than exact at N=8,000 (JavaScript); not yet timed in this Rust build.
+[Quantized + Cache] → QFC + force cache. About 45% hit rate at N=8,000 (JavaScript).
 ```
 
 Keyboard: `0` `1` `2` to switch modes. `A` to auto-run all. `R` to reset comparison.
@@ -218,7 +218,7 @@ universe-wasm/
 ├── src/
 │   └── lib.rs         ← ~592 lines. Universe + QFC + cache + morton
 ├── pkg/               ← Compiled WASM + JS/TS bindings (wasm-pack output)
-│   ├── universe_wasm_bg.wasm     ← 38KB. The whole thing.
+│   ├── universe_wasm_bg.wasm     ← The whole thing.
 │   ├── universe_wasm.js          ← ES module wrapper
 │   └── universe_wasm.d.ts        ← TypeScript types
 ├── index.html         ← Live benchmark demo (Three.js + 3-way comparison)
